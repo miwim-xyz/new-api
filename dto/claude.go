@@ -22,6 +22,7 @@ type ClaudeMediaMessage struct {
 	Source       *ClaudeMessageSource `json:"source,omitempty"`
 	Usage        *ClaudeUsage         `json:"usage,omitempty"`
 	StopReason   *string              `json:"stop_reason,omitempty"`
+	StopDetails  *ClaudeStopDetails   `json:"stop_details,omitempty"`
 	PartialJson  *string              `json:"partial_json,omitempty"`
 	Role         string               `json:"role,omitempty"`
 	Thinking     *string              `json:"thinking,omitempty"`
@@ -493,6 +494,7 @@ type ClaudeResponse struct {
 	Content      []ClaudeMediaMessage `json:"content,omitempty"`
 	Completion   string               `json:"completion,omitempty"`
 	StopReason   string               `json:"stop_reason,omitempty"`
+	StopDetails  *ClaudeStopDetails   `json:"stop_details,omitempty"`
 	Model        string               `json:"model,omitempty"`
 	Error        any                  `json:"error,omitempty"`
 	Usage        *ClaudeUsage         `json:"usage,omitempty"`
@@ -500,6 +502,15 @@ type ClaudeResponse struct {
 	ContentBlock *ClaudeMediaMessage  `json:"content_block,omitempty"`
 	Delta        *ClaudeMediaMessage  `json:"delta,omitempty"`
 	Message      *ClaudeMediaMessage  `json:"message,omitempty"`
+}
+
+type ClaudeStopDetails struct {
+	Type                    string  `json:"type,omitempty"`
+	Category                string  `json:"category,omitempty"`
+	Explanation             string  `json:"explanation,omitempty"`
+	FallbackCreditToken     *string `json:"fallback_credit_token,omitempty"`
+	FallbackHasPrefillClaim *bool   `json:"fallback_has_prefill_claim,omitempty"`
+	RecommendedModel        string  `json:"recommended_model,omitempty"`
 }
 
 // set index

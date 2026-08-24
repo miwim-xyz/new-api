@@ -35,6 +35,7 @@ type claudeIntegrityState struct {
 	startedBlock bool
 	messageStop  bool
 	allowEmpty   bool
+	refusal      bool
 }
 
 type claudeIntegrityObservation struct {
@@ -49,6 +50,10 @@ func newClaudeIntegrityState(allowEmpty bool) *claudeIntegrityState {
 	}
 }
 
+func (s *claudeIntegrityState) allowsEmptyTerminal() bool {
+	return s.allowEmpty || s.refusal
+}
+
 func (s *claudeIntegrityState) observe(event *dto.ClaudeResponse) (claudeIntegrityObservation, error) {
 	if event == nil {
 		return claudeIntegrityObservation{}, errors.New("nil Claude stream event")
@@ -58,6 +63,9 @@ func (s *claudeIntegrityState) observe(event *dto.ClaudeResponse) (claudeIntegri
 	}
 	if s.messageStop {
 		return claudeIntegrityObservation{}, errors.New("event received after message_stop")
+	}
+	if claudeResponseIsRefusal(event) {
+		s.refusal = true
 	}
 
 	switch event.Type {
@@ -103,7 +111,7 @@ func (s *claudeIntegrityState) observe(event *dto.ClaudeResponse) (claudeIntegri
 				return claudeIntegrityObservation{}, fmt.Errorf("message_stop received with open content block %d", index)
 			}
 		}
-		if !s.startedBlock && !s.allowEmpty {
+		if !s.startedBlock && !s.allowsEmptyTerminal() {
 			return claudeIntegrityObservation{}, errors.New("message_stop received before any content block")
 		}
 		s.messageStop = true
@@ -316,12 +324,7 @@ func handleClaudeIntegrityStreamEvent(c *gin.Context, info *relaycommon.RelayInf
 	if claudeError := event.GetClaudeError(); claudeError != nil && claudeError.Type != "" {
 		return false, types.WithClaudeError(*claudeError, http.StatusInternalServerError)
 	}
-	if event.StopReason != "" {
-		maybeMarkClaudeRefusal(c, event.StopReason)
-	}
-	if event.Delta != nil && event.Delta.StopReason != nil {
-		maybeMarkClaudeRefusal(c, *event.Delta.StopReason)
-	}
+	maybeMarkClaudeResponseRefusal(c, event)
 
 	switch info.RelayFormat {
 	case types.RelayFormatClaude:
@@ -622,7 +625,7 @@ func ClaudeIntegrityStreamHandler(c *gin.Context, resp *http.Response, info *rel
 						false,
 					)
 				}
-				if !observation.firstBlock && !(observation.terminal && state.allowEmpty) {
+				if !observation.firstBlock && !(observation.terminal && state.allowsEmptyTerminal()) {
 					continue
 				}
 				info.MarkClaudeResponseIntegrityFirstBlock()
@@ -689,7 +692,7 @@ func ClaudeIntegrityHandler(c *gin.Context, resp *http.Response, info *relaycomm
 		}
 		return nil, apiErr
 	}
-	if len(response.Content) == 0 && !claudeIntegrityAllowsEmpty(info) {
+	if len(response.Content) == 0 && !claudeIntegrityAllowsEmpty(info) && !claudeResponseIsRefusal(&response) {
 		return nil, newClaudeIntegrityResponseError("empty_content", errors.New("Claude response content is empty"), responseBody)
 	}
 	for _, block := range response.Content {

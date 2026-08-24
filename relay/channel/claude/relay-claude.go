@@ -41,12 +41,56 @@ func stopReasonClaude2OpenAI(reason string) string {
 	return reasonmap.ClaudeStopReasonToOpenAIFinishReason(reason)
 }
 
+func claudeStopDetailsIsRefusal(details *dto.ClaudeStopDetails) bool {
+	return details != nil && strings.EqualFold(strings.TrimSpace(details.Type), "refusal")
+}
+
+func claudeResponseIsRefusal(response *dto.ClaudeResponse) bool {
+	if response == nil {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(response.StopReason), "refusal") || claudeStopDetailsIsRefusal(response.StopDetails) {
+		return true
+	}
+	for _, part := range []*dto.ClaudeMediaMessage{response.Delta, response.Message} {
+		if part == nil {
+			continue
+		}
+		if part.StopReason != nil && strings.EqualFold(strings.TrimSpace(*part.StopReason), "refusal") {
+			return true
+		}
+		if claudeStopDetailsIsRefusal(part.StopDetails) {
+			return true
+		}
+	}
+	return false
+}
+
+func claudeResponseStopReason(response *dto.ClaudeResponse) string {
+	if claudeResponseIsRefusal(response) {
+		return "refusal"
+	}
+	if response == nil {
+		return ""
+	}
+	if response.Delta != nil && response.Delta.StopReason != nil {
+		return *response.Delta.StopReason
+	}
+	return response.StopReason
+}
+
 func maybeMarkClaudeRefusal(c *gin.Context, stopReason string) {
 	if c == nil {
 		return
 	}
 	if strings.EqualFold(stopReason, "refusal") {
 		common.SetContextKey(c, constant.ContextKeyAdminRejectReason, "claude_stop_reason=refusal")
+	}
+}
+
+func maybeMarkClaudeResponseRefusal(c *gin.Context, response *dto.ClaudeResponse) {
+	if claudeResponseIsRefusal(response) {
+		maybeMarkClaudeRefusal(c, "refusal")
 	}
 }
 
@@ -712,8 +756,8 @@ func StreamResponseClaude2OpenAI(claudeResponse *dto.ClaudeResponse) *dto.ChatCo
 			}
 		}
 	} else if claudeResponse.Type == "message_delta" {
-		if claudeResponse.Delta != nil && claudeResponse.Delta.StopReason != nil {
-			finishReason := stopReasonClaude2OpenAI(*claudeResponse.Delta.StopReason)
+		if stopReason := claudeResponseStopReason(claudeResponse); stopReason != "" {
+			finishReason := stopReasonClaude2OpenAI(stopReason)
 			if finishReason != "null" {
 				choice.FinishReason = &finishReason
 			}
@@ -780,7 +824,7 @@ func ResponseClaude2OpenAI(claudeResponse *dto.ClaudeResponse) *dto.OpenAITextRe
 		Message: dto.Message{
 			Role: "assistant",
 		},
-		FinishReason: stopReasonClaude2OpenAI(claudeResponse.StopReason),
+		FinishReason: stopReasonClaude2OpenAI(claudeResponseStopReason(claudeResponse)),
 	}
 	choice.SetStringContent(responseText)
 	if len(responseThinking) > 0 {
@@ -1068,12 +1112,7 @@ func HandleStreamResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 		return types.WithClaudeError(*claudeError, http.StatusInternalServerError)
 	}
 	claudeInfo.Diagnostics.recordUpstream(claudeResponse.Type, data)
-	if claudeResponse.StopReason != "" {
-		maybeMarkClaudeRefusal(c, claudeResponse.StopReason)
-	}
-	if claudeResponse.Delta != nil && claudeResponse.Delta.StopReason != nil {
-		maybeMarkClaudeRefusal(c, *claudeResponse.Delta.StopReason)
-	}
+	maybeMarkClaudeResponseRefusal(c, &claudeResponse)
 	if info.RelayFormat == types.RelayFormatClaude {
 		FormatClaudeResponseInfo(&claudeResponse, nil, claudeInfo)
 
@@ -1184,7 +1223,7 @@ func HandleClaudeResponseData(c *gin.Context, info *relaycommon.RelayInfo, claud
 	if claudeError := claudeResponse.GetClaudeError(); claudeError != nil && claudeError.Type != "" {
 		return types.WithClaudeError(*claudeError, http.StatusInternalServerError)
 	}
-	maybeMarkClaudeRefusal(c, claudeResponse.StopReason)
+	maybeMarkClaudeResponseRefusal(c, &claudeResponse)
 	if claudeInfo.Usage == nil {
 		claudeInfo.Usage = &dto.Usage{}
 	}

@@ -143,6 +143,45 @@ func TestClaudeIntegrityHandlerRejectsEmptyContent(t *testing.T) {
 	require.Empty(t, recorder.Body.String())
 }
 
+func TestClaudeIntegrityHandlerAllowsEmptyRefusal(t *testing.T) {
+	tests := []struct {
+		name        string
+		relayFormat types.RelayFormat
+		body        string
+		wantBody    string
+	}{
+		{
+			name:        "stop reason",
+			relayFormat: types.RelayFormatClaude,
+			body:        `{"type":"message","content":[],"stop_reason":"refusal","usage":{"input_tokens":166720,"output_tokens":1}}`,
+			wantBody:    `"stop_reason":"refusal"`,
+		},
+		{
+			name:        "stop details",
+			relayFormat: types.RelayFormatOpenAI,
+			body:        `{"type":"message","content":[],"stop_reason":"end_turn","stop_details":{"type":"refusal","category":"cyber","explanation":"blocked"},"usage":{"input_tokens":9,"output_tokens":1}}`,
+			wantBody:    `"finish_reason":"content_filter"`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			c, recorder := newClaudeIntegrityTestContext(t)
+			info := newClaudeIntegrityTestInfo(c, false, 32)
+			info.RelayFormat = test.relayFormat
+
+			usage, apiErr := ClaudeIntegrityHandler(c, claudeIntegrityHTTPResponse(strings.NewReader(test.body), false), info)
+
+			require.Nil(t, apiErr)
+			require.NotNil(t, usage)
+			require.Positive(t, usage.PromptTokens)
+			require.Equal(t, 1, usage.CompletionTokens)
+			require.Contains(t, recorder.Body.String(), test.wantBody)
+			require.Equal(t, "claude_stop_reason=refusal", common.GetContextKeyString(c, constant.ContextKeyAdminRejectReason))
+		})
+	}
+}
+
 func TestClaudeIntegrityHandlerAllowsExplicitZeroMaxTokens(t *testing.T) {
 	c, recorder := newClaudeIntegrityTestContext(t)
 	info := newClaudeIntegrityTestInfo(c, false, 0)
@@ -244,6 +283,75 @@ func TestClaudeIntegrityStreamBuffersUntilFirstBlockAndPreservesOrder(t *testing
 	require.Equal(t, 7, info.ReceivedResponseCount)
 	require.Equal(t, 7, info.SendResponseCount)
 	require.False(t, common.GetContextKeyBool(c, constant.ContextKeyClaudeStreamIncomplete))
+}
+
+func TestClaudeIntegrityStreamAllowsRefusalBeforeFirstBlock(t *testing.T) {
+	c, recorder := newClaudeIntegrityTestContext(t)
+	info := newClaudeIntegrityTestInfo(c, true, 32)
+	body := strings.Join([]string{
+		`data: {"type":"message_start","message":{"model":"claude-fable-5","id":"msg_refusal","type":"message","role":"assistant","content":[],"usage":{"input_tokens":166720,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}}`,
+		`data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null,"stop_details":{"type":"refusal","category":"cyber","explanation":"This request was blocked."}},"usage":{"input_tokens":166720,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}`,
+		`data: {"type":"message_stop"}`,
+		"",
+	}, "\n\n")
+
+	usage, apiErr := ClaudeIntegrityStreamHandler(c, claudeIntegrityHTTPResponse(strings.NewReader(body), true), info)
+
+	require.Nil(t, apiErr)
+	require.NotNil(t, usage)
+	require.Equal(t, 166720, usage.PromptTokens)
+	require.Equal(t, 1, usage.CompletionTokens)
+	require.Equal(t, 166721, usage.TotalTokens)
+	output := recorder.Body.String()
+	require.Contains(t, output, "event: message_start")
+	require.Contains(t, output, `"stop_reason":"refusal"`)
+	require.Contains(t, output, `"stop_details":{"type":"refusal","category":"cyber"`)
+	require.Contains(t, output, "event: message_stop")
+	require.Equal(t, 3, info.ReceivedResponseCount)
+	require.Equal(t, 3, info.SendResponseCount)
+	require.Equal(t, "claude_stop_reason=refusal", common.GetContextKeyString(c, constant.ContextKeyAdminRejectReason))
+	require.False(t, common.GetContextKeyBool(c, constant.ContextKeyClaudeStreamIncomplete))
+}
+
+func TestClaudeIntegrityStreamConvertsStopDetailsRefusalToOpenAI(t *testing.T) {
+	c, recorder := newClaudeIntegrityTestContext(t)
+	info := newClaudeIntegrityTestInfo(c, true, 32)
+	info.RelayFormat = types.RelayFormatOpenAI
+	info.ShouldIncludeUsage = true
+	body := strings.Join([]string{
+		`data: {"type":"message_start","message":{"model":"claude-test","id":"msg_refusal","usage":{"input_tokens":9,"output_tokens":1}}}`,
+		`data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_details":{"type":"refusal","category":"general_harms","explanation":"blocked"}},"usage":{"input_tokens":9,"output_tokens":1}}`,
+		`data: {"type":"message_stop"}`,
+		"",
+	}, "\n\n")
+
+	usage, apiErr := ClaudeIntegrityStreamHandler(c, claudeIntegrityHTTPResponse(strings.NewReader(body), true), info)
+
+	require.Nil(t, apiErr)
+	require.NotNil(t, usage)
+	require.Equal(t, 9, usage.PromptTokens)
+	require.Equal(t, 1, usage.CompletionTokens)
+	output := recorder.Body.String()
+	require.Contains(t, output, `"finish_reason":"content_filter"`)
+	require.Contains(t, output, `"prompt_tokens":9`)
+	require.Contains(t, output, "data: [DONE]")
+	require.Equal(t, "claude_stop_reason=refusal", common.GetContextKeyString(c, constant.ContextKeyAdminRejectReason))
+}
+
+func TestClaudeIntegrityStreamStillRejectsEmptyEndTurn(t *testing.T) {
+	c, recorder := newClaudeIntegrityTestContext(t)
+	info := newClaudeIntegrityTestInfo(c, true, 32)
+	body := "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":9,\"output_tokens\":1}}}\n\n" +
+		"data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":9,\"output_tokens\":1}}\n\n" +
+		"data: {\"type\":\"message_stop\"}\n\n"
+
+	usage, apiErr := ClaudeIntegrityStreamHandler(c, claudeIntegrityHTTPResponse(strings.NewReader(body), true), info)
+
+	require.Nil(t, usage)
+	require.NotNil(t, apiErr)
+	require.Equal(t, types.ErrorCodeClaudeContentBlockMissing, apiErr.GetErrorCode())
+	require.Contains(t, apiErr.Error(), "message_stop received before any content block")
+	require.Empty(t, recorder.Body.String())
 }
 
 func TestClaudeIntegrityStreamRejectsUnknownDeltaBeforeCommit(t *testing.T) {

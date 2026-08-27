@@ -757,6 +757,38 @@ func TestCalculateTextQuotaSummaryMatchesOpenAICacheWriteOverlapFixture(t *testi
 	require.Equal(t, 4884, summary.Quota)
 }
 
+func TestCalculateTextQuotaSummaryGPT55CachedReadWithoutWriteCharge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	relayInfo := &relaycommon.RelayInfo{
+		OriginModelName: "gpt-5.5",
+		PriceData: types.PriceData{
+			ModelRatio:      1,
+			CompletionRatio: 2,
+			CacheRatio:      0.1,
+			GroupRatioInfo:  types.GroupRatioInfo{GroupRatio: 1},
+		},
+		StartTime: time.Now(),
+	}
+	usage := &dto.Usage{
+		PromptTokens:     3000,
+		CompletionTokens: 100,
+		PromptTokensDetails: dto.InputTokenDetails{
+			CachedTokens: 2000,
+		},
+	}
+
+	summary := calculateTextQuotaSummary(ctx, relayInfo, usage)
+
+	// (3000-2000) + 2000*0.1 + 100*2 = 1400
+	require.Equal(t, 1400, summary.Quota)
+	require.Equal(t, 2000, summary.CacheTokens)
+	require.Zero(t, summary.CacheCreationTokens)
+	require.False(t, summary.CacheWriteBillingEnabled)
+	require.Nil(t, summary.CacheWriteTokensReported)
+}
+
 func TestAppendCacheWriteBillingOther(t *testing.T) {
 	reported := 400
 	other := map[string]interface{}{}

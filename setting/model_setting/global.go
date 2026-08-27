@@ -47,6 +47,7 @@ type GlobalSettings struct {
 	OpenAIReservedFunctionNameCompatEnabled   bool                             `json:"openai_reserved_function_name_compat_enabled"`
 	OpenAIReservedFunctionNames               string                           `json:"openai_reserved_function_names"`
 	OpenAIToolSchemaNullRequiredCompatEnabled bool                             `json:"openai_tool_schema_null_required_compat_enabled"`
+	OpenAIPromptCacheCompatEnabled            bool                             `json:"openai_prompt_cache_compat_enabled"`
 	OpenAIResponseIntegrityFallbackEnabled    bool                             `json:"openai_response_integrity_fallback_enabled"`
 	OpenAIResponseIntegrityFirstOutputTimeout int                              `json:"openai_response_integrity_first_output_timeout_seconds"`
 }
@@ -70,6 +71,7 @@ var defaultOpenaiSettings = GlobalSettings{
 	OpenAIReservedFunctionNameCompatEnabled:   true,
 	OpenAIReservedFunctionNames:               "python",
 	OpenAIToolSchemaNullRequiredCompatEnabled: false,
+	OpenAIPromptCacheCompatEnabled:            false,
 	OpenAIResponseIntegrityFallbackEnabled:    false,
 	OpenAIResponseIntegrityFirstOutputTimeout: 30,
 }

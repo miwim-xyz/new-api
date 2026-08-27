@@ -84,6 +84,73 @@ func convertChatServiceTierToResponsesServiceTier(serviceTier json.RawMessage) s
 	return strings.TrimSpace(tier)
 }
 
+func hasPromptCacheBreakpoint(parts []dto.MediaContent) bool {
+	for _, part := range parts {
+		if len(part.PromptCacheBreakpoint) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func shouldPreserveInstructionMessages(messages []dto.Message) bool {
+	for i := range messages {
+		role := strings.TrimSpace(messages[i].Role)
+		if role != "system" && role != "developer" {
+			continue
+		}
+		if hasPromptCacheBreakpoint(messages[i].ParseContent()) {
+			return true
+		}
+	}
+	return false
+}
+
+func convertChatContentPartsToResponses(role string, parts []dto.MediaContent) []map[string]any {
+	contentParts := make([]map[string]any, 0, len(parts))
+	for _, part := range parts {
+		var converted map[string]any
+		switch part.Type {
+		case dto.ContentTypeText:
+			textType := "input_text"
+			if role == "assistant" {
+				textType = "output_text"
+			}
+			converted = map[string]any{
+				"type": textType,
+				"text": part.Text,
+			}
+		case dto.ContentTypeImageURL:
+			converted = map[string]any{
+				"type":      "input_image",
+				"image_url": normalizeChatImageURLToString(part.ImageUrl),
+			}
+		case dto.ContentTypeInputAudio:
+			converted = map[string]any{
+				"type":        "input_audio",
+				"input_audio": part.InputAudio,
+			}
+		case dto.ContentTypeFile:
+			converted = map[string]any{
+				"type": "input_file",
+				"file": part.File,
+			}
+		case dto.ContentTypeVideoUrl:
+			converted = map[string]any{
+				"type":      "input_video",
+				"video_url": part.VideoUrl,
+			}
+		default:
+			converted = map[string]any{"type": part.Type}
+		}
+		if len(part.PromptCacheBreakpoint) > 0 {
+			converted["prompt_cache_breakpoint"] = part.PromptCacheBreakpoint
+		}
+		contentParts = append(contentParts, converted)
+	}
+	return contentParts
+}
+
 func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*dto.OpenAIResponsesRequest, error) {
 	if req == nil {
 		return nil, errors.New("request is nil")
@@ -97,6 +164,7 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 
 	var instructionsParts []string
 	inputItems := make([]map[string]any, 0, len(req.Messages))
+	preserveInstructionMessages := shouldPreserveInstructionMessages(req.Messages)
 
 	for _, msg := range req.Messages {
 		role := strings.TrimSpace(msg.Role)
@@ -139,6 +207,14 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 		// Prefer mapping system/developer messages into `instructions`.
 		if role == "system" || role == "developer" {
 			if msg.Content == nil {
+				continue
+			}
+			if preserveInstructionMessages {
+				parts := msg.ParseContent()
+				inputItems = append(inputItems, map[string]any{
+					"role":    role,
+					"content": convertChatContentPartsToResponses(role, parts),
+				})
 				continue
 			}
 			if msg.IsStringContent() {
@@ -222,44 +298,7 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 		}
 
 		parts := msg.ParseContent()
-		contentParts := make([]map[string]any, 0, len(parts))
-		for _, part := range parts {
-			switch part.Type {
-			case dto.ContentTypeText:
-				textType := "input_text"
-				if role == "assistant" {
-					textType = "output_text"
-				}
-				contentParts = append(contentParts, map[string]any{
-					"type": textType,
-					"text": part.Text,
-				})
-			case dto.ContentTypeImageURL:
-				contentParts = append(contentParts, map[string]any{
-					"type":      "input_image",
-					"image_url": normalizeChatImageURLToString(part.ImageUrl),
-				})
-			case dto.ContentTypeInputAudio:
-				contentParts = append(contentParts, map[string]any{
-					"type":        "input_audio",
-					"input_audio": part.InputAudio,
-				})
-			case dto.ContentTypeFile:
-				contentParts = append(contentParts, map[string]any{
-					"type": "input_file",
-					"file": part.File,
-				})
-			case dto.ContentTypeVideoUrl:
-				contentParts = append(contentParts, map[string]any{
-					"type":      "input_video",
-					"video_url": part.VideoUrl,
-				})
-			default:
-				contentParts = append(contentParts, map[string]any{
-					"type": part.Type,
-				})
-			}
-		}
+		contentParts := convertChatContentPartsToResponses(role, parts)
 		item["content"] = contentParts
 		inputItems = append(inputItems, item)
 
@@ -384,20 +423,23 @@ func ChatCompletionsRequestToResponsesRequest(req *dto.GeneralOpenAIRequest) (*d
 	}
 
 	out := &dto.OpenAIResponsesRequest{
-		Model:             req.Model,
-		Input:             inputRaw,
-		Instructions:      instructionsRaw,
-		Stream:            req.Stream,
-		Temperature:       req.Temperature,
-		Text:              textRaw,
-		ToolChoice:        toolChoiceRaw,
-		Tools:             toolsRaw,
-		TopP:              topP,
-		User:              req.User,
-		ParallelToolCalls: parallelToolCallsRaw,
-		Store:             req.Store,
-		Metadata:          req.Metadata,
-		ServiceTier:       convertChatServiceTierToResponsesServiceTier(req.ServiceTier),
+		Model:                req.Model,
+		Input:                inputRaw,
+		Instructions:         instructionsRaw,
+		Stream:               req.Stream,
+		Temperature:          req.Temperature,
+		Text:                 textRaw,
+		ToolChoice:           toolChoiceRaw,
+		Tools:                toolsRaw,
+		TopP:                 topP,
+		User:                 req.User,
+		ParallelToolCalls:    parallelToolCallsRaw,
+		Store:                req.Store,
+		Metadata:             req.Metadata,
+		ServiceTier:          convertChatServiceTierToResponsesServiceTier(req.ServiceTier),
+		PromptCacheKey:       req.PromptCacheKey,
+		PromptCacheOptions:   req.PromptCacheOptions,
+		PromptCacheRetention: req.PromptCacheRetention,
 	}
 	if req.MaxTokens != nil || req.MaxCompletionTokens != nil {
 		out.MaxOutputTokens = lo.ToPtr(maxOutputTokens)

@@ -79,6 +79,7 @@ const DEFAULT_OPTIONS = {
   'global.openai_reserved_function_name_compat_enabled': true,
   'global.openai_reserved_function_names': 'python',
   'global.openai_tool_schema_null_required_compat_enabled': false,
+  'global.openai_prompt_cache_compat_enabled': false,
   'global.openai_response_integrity_fallback_enabled': false,
   'global.openai_response_integrity_first_output_timeout_seconds': '30',
 };
@@ -638,6 +639,21 @@ export default function CompatibilityPage() {
                     )}
                   />
                   <Row gutter={[16, 12]}>
+                    <Col xs={24} md={12} lg={10}>
+                      <Form.Switch
+                        label={t('OpenAI 提示缓存兼容优化')}
+                        field={'global.openai_prompt_cache_compat_enabled'}
+                        extraText={t(
+                          '仅增强已进入 Chat Completions→Responses 转换的 GPT-5.5/5.6 请求；根据足够长的固定 developer/system 与工具定义生成稳定缓存键，5.6 同时添加显式断点。默认关闭，不覆盖调用方缓存配置。',
+                        )}
+                        onChange={(value) =>
+                          setInputs((current) => ({
+                            ...current,
+                            'global.openai_prompt_cache_compat_enabled': value,
+                          }))
+                        }
+                      />
+                    </Col>
                     <Col xs={24} md={12} lg={10}>
                       <Form.Switch
                         label={t('OpenAI 响应完整性保护')}

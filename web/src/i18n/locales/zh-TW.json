@@ -234,6 +234,8 @@
     "Ollama 版本信息": "Ollama 版本資訊",
     "OpenAI 兼容": "OpenAI 相容性",
     "OpenAI 响应完整性保护": "OpenAI 回應完整性保護",
+    "OpenAI 提示缓存兼容优化": "OpenAI 提示快取相容性最佳化",
+    "仅增强已进入 Chat Completions→Responses 转换的 GPT-5.5/5.6 请求；根据足够长的固定 developer/system 与工具定义生成稳定缓存键，5.6 同时添加显式断点。默认关闭，不覆盖调用方缓存配置。": "僅增強已進入 Chat Completions→Responses 轉換的 GPT-5.5/5.6 請求；依據足夠長的固定 developer/system 與工具定義產生穩定快取鍵，5.6 同時加入明確斷點。預設關閉，不覆蓋呼叫方的快取設定。",
     "OpenAI 首个有效输出超时必须在 1 到 300 秒之间": "OpenAI 首個有效輸出逾時必須介於 1 到 300 秒之間",
     "开启后，Chat Completions 与 Responses 在首个有效输出前遇到空响应或异常终止时返回 502，由现有渠道重试机制处理。默认关闭。": "開啟後，Chat Completions 與 Responses 在首個有效輸出前遇到空回應或異常終止時會回傳 502，交由現有渠道重試機制處理。預設關閉。",
     "范围 1-300 秒，默认 30 秒。是否切换渠道仍取决于 RetryTimes、自动重试状态码和聚合组策略。": "範圍 1-300 秒，預設 30 秒。是否切換渠道仍取決於 RetryTimes、自動重試狀態碼和聚合組策略。",

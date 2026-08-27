@@ -6,6 +6,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDefaultCacheRatioIncludesGPT55(t *testing.T) {
+	require.Equal(t, 0.1, defaultCacheRatio["gpt-5.5"])
+	require.NotContains(t, defaultCreateCacheRatio, "gpt-5.5")
+}
+
 func TestDefaultCreateCacheRatioIncludesGPT56Models(t *testing.T) {
 	for _, model := range []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"} {
 		require.Equal(t, 1.25, defaultCreateCacheRatio[model], model)

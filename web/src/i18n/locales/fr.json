@@ -241,6 +241,8 @@
     "Ollama 版本信息": "Ollama Version Info",
     "OpenAI 兼容": "Compatibilité OpenAI",
     "OpenAI 响应完整性保护": "Protection de l’intégrité des réponses OpenAI",
+    "OpenAI 提示缓存兼容优化": "Compatibilité du cache de prompts OpenAI",
+    "仅增强已进入 Chat Completions→Responses 转换的 GPT-5.5/5.6 请求；根据足够长的固定 developer/system 与工具定义生成稳定缓存键，5.6 同时添加显式断点。默认关闭，不覆盖调用方缓存配置。": "Améliore uniquement les requêtes GPT-5.5/5.6 déjà converties de Chat Completions vers Responses. Génère une clé de cache stable à partir d’un préfixe developer/system fixe suffisamment long et des outils, puis ajoute un point de rupture explicite pour GPT-5.6. Désactivé par défaut et ne remplace jamais la configuration de l’appelant.",
     "OpenAI 首个有效输出超时必须在 1 到 300 秒之间": "Le délai avant la première sortie utile d’OpenAI doit être compris entre 1 et 300 secondes",
     "开启后，Chat Completions 与 Responses 在首个有效输出前遇到空响应或异常终止时返回 502，由现有渠道重试机制处理。默认关闭。": "Une fois activée, Chat Completions et Responses renvoient une erreur 502 si la réponse amont est vide ou s’interrompt avant la première sortie utile, afin que le mécanisme de nouvelle tentative existant la traite. Désactivé par défaut.",
     "范围 1-300 秒，默认 30 秒。是否切换渠道仍取决于 RetryTimes、自动重试状态码和聚合组策略。": "Plage : 1 à 300 secondes, 30 par défaut. Le changement de canal dépend toujours de RetryTimes, des codes de nouvelle tentative et des règles du groupe agrégé.",

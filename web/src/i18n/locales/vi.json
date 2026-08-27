@@ -235,6 +235,8 @@
     "Ollama 版本信息": "Ollama Version Info",
     "OpenAI 兼容": "Khả năng tương thích OpenAI",
     "OpenAI 响应完整性保护": "Bảo vệ tính toàn vẹn phản hồi OpenAI",
+    "OpenAI 提示缓存兼容优化": "Tương thích bộ nhớ đệm prompt OpenAI",
+    "仅增强已进入 Chat Completions→Responses 转换的 GPT-5.5/5.6 请求；根据足够长的固定 developer/system 与工具定义生成稳定缓存键，5.6 同时添加显式断点。默认关闭，不覆盖调用方缓存配置。": "Chỉ tăng cường các yêu cầu GPT-5.5/5.6 đã được chuyển từ Chat Completions sang Responses. Tạo khóa bộ nhớ đệm ổn định từ tiền tố developer/system cố định đủ dài và định nghĩa công cụ, đồng thời thêm điểm ngắt tường minh cho GPT-5.6. Mặc định tắt và không ghi đè cấu hình bộ nhớ đệm của bên gọi.",
     "OpenAI 首个有效输出超时必须在 1 到 300 秒之间": "Thời gian chờ đầu ra có ý nghĩa đầu tiên của OpenAI phải từ 1 đến 300 giây",
     "开启后，Chat Completions 与 Responses 在首个有效输出前遇到空响应或异常终止时返回 502，由现有渠道重试机制处理。默认关闭。": "Khi bật, Chat Completions và Responses trả về 502 nếu phản hồi thượng nguồn rỗng hoặc kết thúc bất thường trước đầu ra có ý nghĩa đầu tiên, để cơ chế thử lại kênh hiện có xử lý. Mặc định tắt.",
     "范围 1-300 秒，默认 30 秒。是否切换渠道仍取决于 RetryTimes、自动重试状态码和聚合组策略。": "Phạm vi 1-300 giây, mặc định 30 giây. Việc chuyển kênh vẫn phụ thuộc vào RetryTimes, mã trạng thái thử lại tự động và chính sách nhóm tổng hợp.",

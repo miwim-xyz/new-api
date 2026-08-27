@@ -2,21 +2,31 @@ package relay
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/relay/channel"
 	openaichannel "github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/types"
 
 	"github.com/gin-gonic/gin"
 )
+
+func shouldApplyOpenAIPromptCacheCompat(info *relaycommon.RelayInfo) bool {
+	if info == nil || !model_setting.GetGlobalSettings().OpenAIPromptCacheCompatEnabled {
+		return false
+	}
+	return info.ApiType == constant.APITypeOpenAI || info.ApiType == constant.APITypeCodex
+}
 
 func applySystemPromptIfNeeded(c *gin.Context, info *relaycommon.RelayInfo, request *dto.GeneralOpenAIRequest) {
 	if info == nil || request == nil {
@@ -90,6 +100,16 @@ func chatCompletionsViaResponses(c *gin.Context, info *relaycommon.RelayInfo, ad
 	var overriddenChatReq dto.GeneralOpenAIRequest
 	if err := common.Unmarshal(chatJSON, &overriddenChatReq); err != nil {
 		return nil, types.NewError(err, types.ErrorCodeChannelParamOverrideInvalid, types.ErrOptionWithSkipRetry())
+	}
+	if shouldApplyOpenAIPromptCacheCompat(info) {
+		result := service.ApplyOpenAIPromptCacheCompat(c.Request.Context(), info.UserId, info.OriginModelName, &overriddenChatReq)
+		logger.LogDebug(c, fmt.Sprintf(
+			"openai prompt cache compat: applied=%t prefix_tokens=%d mode=%s key_generated=%t",
+			result.Applied,
+			result.PrefixTokens,
+			result.Mode,
+			result.KeyGenerated,
+		))
 	}
 
 	responsesReq, err := service.ChatCompletionsRequestToResponsesRequest(&overriddenChatReq)

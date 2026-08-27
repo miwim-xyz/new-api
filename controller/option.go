@@ -527,6 +527,11 @@ func UpdateOption(c *gin.Context) {
 			common.ApiErrorMsg(c, "OpenAI 工具 Schema 空 required 兼容开关格式无效")
 			return
 		}
+	case "global.openai_prompt_cache_compat_enabled":
+		if _, parseErr := strconv.ParseBool(option.Value.(string)); parseErr != nil {
+			common.ApiErrorMsg(c, "OpenAI 提示缓存兼容开关格式无效")
+			return
+		}
 	case "global.openai_response_integrity_fallback_enabled":
 		if _, parseErr := strconv.ParseBool(option.Value.(string)); parseErr != nil {
 			common.ApiErrorMsg(c, "OpenAI 响应完整性保护开关格式无效")

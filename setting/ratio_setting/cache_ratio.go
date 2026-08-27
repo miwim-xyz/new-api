@@ -36,6 +36,7 @@ var defaultCacheRatio = map[string]float64{
 	"gpt-5-mini-2025-08-07":               0.1,
 	"gpt-5-nano":                          0.1,
 	"gpt-5-nano-2025-08-07":               0.1,
+	"gpt-5.5":                             0.1,
 	"gpt-5.6":                             0.1,
 	"gpt-5.6-sol":                         0.1,
 	"gpt-5.6-terra":                       0.1,

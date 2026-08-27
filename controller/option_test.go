@@ -160,6 +160,51 @@ func TestOpenAIResponseIntegrityOptionsCanBeReadAndUpdated(t *testing.T) {
 	require.True(t, model_setting.GetOpenAIResponseIntegritySettingsSnapshot().Enabled)
 }
 
+func TestOpenAIPromptCacheCompatOptionCanBeReadAndUpdated(t *testing.T) {
+	setupAggregateGroupControllerTestDB(t)
+	model.InitOptionMap()
+	settings := model_setting.GetGlobalSettings()
+	original := settings.OpenAIPromptCacheCompatEnabled
+	t.Cleanup(func() {
+		settings.OpenAIPromptCacheCompatEnabled = original
+	})
+
+	listRecorder := httptest.NewRecorder()
+	listCtx, _ := gin.CreateTestContext(listRecorder)
+	listCtx.Request = httptest.NewRequest(http.MethodGet, "/api/option", nil)
+	GetOptions(listCtx)
+	var listResponse tokenAPIResponse
+	require.NoError(t, common.Unmarshal(listRecorder.Body.Bytes(), &listResponse))
+	require.True(t, listResponse.Success, listResponse.Message)
+	require.Contains(t, string(listResponse.Data), `"key":"global.openai_prompt_cache_compat_enabled","value":"false"`)
+
+	update := func(value any) tokenAPIResponse {
+		t.Helper()
+		payload, err := common.Marshal(map[string]any{
+			"key":   "global.openai_prompt_cache_compat_enabled",
+			"value": value,
+		})
+		require.NoError(t, err)
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest(http.MethodPut, "/api/option", bytes.NewReader(payload))
+		ctx.Request.Header.Set("Content-Type", "application/json")
+		UpdateOption(ctx)
+		var response tokenAPIResponse
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+		return response
+	}
+
+	enabled := update(true)
+	require.True(t, enabled.Success, enabled.Message)
+	require.True(t, settings.OpenAIPromptCacheCompatEnabled)
+
+	invalid := update("invalid")
+	require.False(t, invalid.Success)
+	require.Contains(t, invalid.Message, "开关格式无效")
+	require.True(t, settings.OpenAIPromptCacheCompatEnabled)
+}
+
 func TestAggregateGroupStrategyOptionsCanBeReadAndUpdated(t *testing.T) {
 	setupAggregateGroupControllerTestDB(t)
 	model.InitOptionMap()

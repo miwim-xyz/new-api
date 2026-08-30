@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func validateTokenGroupForWrite(userId int, group string, keepExistingGroup string) error {
@@ -94,6 +96,13 @@ func GetToken(c *gin.Context) {
 	}
 	token, err := model.GetTokenByIds(id, userId)
 	if err != nil {
+		// A token owned by another user is intentionally indistinguishable from
+		// a missing token. Do not expose existence through a legacy HTTP 200
+		// error envelope.
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			common.ApiErrorWithStatus(c, http.StatusNotFound, errors.New("令牌不存在"))
+			return
+		}
 		common.ApiError(c, err)
 		return
 	}

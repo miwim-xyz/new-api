@@ -238,6 +238,43 @@ func TestGetTokenMasksKeyInResponse(t *testing.T) {
 	}
 }
 
+func TestGetTokenReturnsNotFoundForOtherOwner(t *testing.T) {
+	db := setupTokenControllerTestDB(t)
+	token := seedToken(t, db, 2, "other-owner-token", "other1234owner5678")
+
+	ctx, recorder := newAuthenticatedContext(t, http.MethodGet, "/api/token/"+strconv.Itoa(token.Id), nil, 1)
+	ctx.Params = gin.Params{{Key: "id", Value: strconv.Itoa(token.Id)}}
+	GetToken(ctx)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("expected HTTP 404 for another owner's token, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+	response := decodeAPIResponse(t, recorder)
+	if response.Success || response.Message != "令牌不存在" {
+		t.Fatalf("expected fixed not-found error envelope, got %+v", response)
+	}
+	if strings.Contains(recorder.Body.String(), token.Key) {
+		t.Fatalf("not-found response leaked raw token key: %s", recorder.Body.String())
+	}
+}
+
+func TestGetTokenReturnsNotFoundForMissingToken(t *testing.T) {
+	setupTokenControllerTestDB(t)
+	missingID := 987654
+
+	ctx, recorder := newAuthenticatedContext(t, http.MethodGet, "/api/token/"+strconv.Itoa(missingID), nil, 1)
+	ctx.Params = gin.Params{{Key: "id", Value: strconv.Itoa(missingID)}}
+	GetToken(ctx)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("expected HTTP 404 for a missing token, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+	response := decodeAPIResponse(t, recorder)
+	if response.Success || response.Message != "令牌不存在" {
+		t.Fatalf("expected fixed not-found error envelope, got %+v", response)
+	}
+}
+
 func TestUpdateTokenMasksKeyInResponse(t *testing.T) {
 	db := setupTokenControllerTestDB(t)
 	token := seedToken(t, db, 1, "editable-token", "yzab1234cdef5678")

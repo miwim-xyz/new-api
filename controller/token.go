@@ -294,11 +294,19 @@ func DeleteToken(c *gin.Context) {
 func UpdateToken(c *gin.Context) {
 	userId := c.GetInt("id")
 	statusOnly := c.Query("status_only")
-	token := model.Token{}
-	err := c.ShouldBindJSON(&token)
+	var tokenRequest struct {
+		model.Token
+		Status *int `json:"status"`
+	}
+	err := common.DecodeJson(c.Request.Body, &tokenRequest)
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	token := tokenRequest.Token
+	statusProvided := tokenRequest.Status != nil
+	if statusProvided {
+		token.Status = *tokenRequest.Status
 	}
 	if len(token.Name) > 50 {
 		common.ApiErrorI18n(c, i18n.MsgTokenNameTooLong)
@@ -321,12 +329,18 @@ func UpdateToken(c *gin.Context) {
 		return
 	}
 	originalGroup := cleanToken.Group
-	if token.Status == common.TokenStatusEnabled {
+	if statusProvided && token.Status == common.TokenStatusEnabled {
 		if cleanToken.Status == common.TokenStatusExpired && cleanToken.ExpiredTime <= common.GetTimestamp() && cleanToken.ExpiredTime != -1 {
 			common.ApiErrorI18n(c, i18n.MsgTokenExpiredCannotEnable)
 			return
 		}
-		if cleanToken.Status == common.TokenStatusExhausted && cleanToken.RemainQuota <= 0 && !cleanToken.UnlimitedQuota {
+		remainingQuota := cleanToken.RemainQuota
+		unlimitedQuota := cleanToken.UnlimitedQuota
+		if statusOnly == "" {
+			remainingQuota = token.RemainQuota
+			unlimitedQuota = token.UnlimitedQuota
+		}
+		if cleanToken.Status == common.TokenStatusExhausted && remainingQuota <= 0 && !unlimitedQuota {
 			common.ApiErrorI18n(c, i18n.MsgTokenExhaustedCannotEable)
 			return
 		}
@@ -335,6 +349,9 @@ func UpdateToken(c *gin.Context) {
 		cleanToken.Status = token.Status
 	} else {
 		// If you add more fields, please also update token.Update()
+		if statusProvided {
+			cleanToken.Status = token.Status
+		}
 		cleanToken.Name = token.Name
 		cleanToken.ExpiredTime = token.ExpiredTime
 		cleanToken.RemainQuota = token.RemainQuota

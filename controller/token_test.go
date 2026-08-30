@@ -238,6 +238,43 @@ func TestGetTokenMasksKeyInResponse(t *testing.T) {
 	}
 }
 
+func TestGetTokenReturnsNotFoundForOtherOwner(t *testing.T) {
+	db := setupTokenControllerTestDB(t)
+	token := seedToken(t, db, 2, "other-owner-token", "other1234owner5678")
+
+	ctx, recorder := newAuthenticatedContext(t, http.MethodGet, "/api/token/"+strconv.Itoa(token.Id), nil, 1)
+	ctx.Params = gin.Params{{Key: "id", Value: strconv.Itoa(token.Id)}}
+	GetToken(ctx)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("expected HTTP 404 for another owner's token, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+	response := decodeAPIResponse(t, recorder)
+	if response.Success || response.Message != "令牌不存在" {
+		t.Fatalf("expected fixed not-found error envelope, got %+v", response)
+	}
+	if strings.Contains(recorder.Body.String(), token.Key) {
+		t.Fatalf("not-found response leaked raw token key: %s", recorder.Body.String())
+	}
+}
+
+func TestGetTokenReturnsNotFoundForMissingToken(t *testing.T) {
+	setupTokenControllerTestDB(t)
+	missingID := 987654
+
+	ctx, recorder := newAuthenticatedContext(t, http.MethodGet, "/api/token/"+strconv.Itoa(missingID), nil, 1)
+	ctx.Params = gin.Params{{Key: "id", Value: strconv.Itoa(missingID)}}
+	GetToken(ctx)
+
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("expected HTTP 404 for a missing token, got %d: %s", recorder.Code, recorder.Body.String())
+	}
+	response := decodeAPIResponse(t, recorder)
+	if response.Success || response.Message != "令牌不存在" {
+		t.Fatalf("expected fixed not-found error envelope, got %+v", response)
+	}
+}
+
 func TestUpdateTokenMasksKeyInResponse(t *testing.T) {
 	db := setupTokenControllerTestDB(t)
 	token := seedToken(t, db, 1, "editable-token", "yzab1234cdef5678")
@@ -271,6 +308,46 @@ func TestUpdateTokenMasksKeyInResponse(t *testing.T) {
 	}
 	if strings.Contains(recorder.Body.String(), token.Key) {
 		t.Fatalf("update response leaked raw token key: %s", recorder.Body.String())
+	}
+}
+
+func TestUpdateTokenFullPutRestoresExhaustedToken(t *testing.T) {
+	db := setupTokenControllerTestDB(t)
+	token := seedToken(t, db, 1, "exhausted-token", "exhaust1234token5678")
+	if err := db.Model(&model.Token{}).Where("id = ?", token.Id).Updates(map[string]any{
+		"remain_quota":    0,
+		"status":          common.TokenStatusExhausted,
+		"unlimited_quota": false,
+	}).Error; err != nil {
+		t.Fatalf("failed to seed exhausted token: %v", err)
+	}
+
+	body := map[string]any{
+		"allow_ips":            "",
+		"cross_group_retry":    false,
+		"expired_time":         -1,
+		"group":                "default",
+		"id":                   token.Id,
+		"model_limits":         "",
+		"model_limits_enabled": false,
+		"name":                 token.Name,
+		"remain_quota":         1000000,
+		"status":               common.TokenStatusEnabled,
+		"unlimited_quota":      false,
+	}
+	ctx, recorder := newAuthenticatedContext(t, http.MethodPut, "/api/token/", body, 1)
+	UpdateToken(ctx)
+
+	response := decodeAPIResponse(t, recorder)
+	if !response.Success {
+		t.Fatalf("expected exhausted token restore to succeed, got message: %s", response.Message)
+	}
+	var stored model.Token
+	if err := db.First(&stored, token.Id).Error; err != nil {
+		t.Fatalf("failed to load restored token: %v", err)
+	}
+	if stored.Status != common.TokenStatusEnabled || stored.RemainQuota != 1000000 || stored.UnlimitedQuota {
+		t.Fatalf("expected enabled replenished token, got status=%d remain=%d unlimited=%t", stored.Status, stored.RemainQuota, stored.UnlimitedQuota)
 	}
 }
 

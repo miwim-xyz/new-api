@@ -185,6 +185,16 @@ func ApiError(c *gin.Context, err error) {
 	})
 }
 
+// ApiErrorWithStatus writes an error envelope with an explicit HTTP status.
+// Keep ApiError's legacy HTTP 200 behavior for existing compatibility routes;
+// callers that expose resource semantics must opt into this helper.
+func ApiErrorWithStatus(c *gin.Context, status int, err error) {
+	c.JSON(status, gin.H{
+		"success": false,
+		"message": err.Error(),
+	})
+}
+
 func ApiErrorMsg(c *gin.Context, msg string) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": false,

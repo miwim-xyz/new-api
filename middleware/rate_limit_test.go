@@ -87,6 +87,7 @@ func TestGlobalAPIRateLimitSkipsRequestDumpEndpoints(t *testing.T) {
 	secondOtherReq.RemoteAddr = "203.0.113.20:1234"
 	router.ServeHTTP(secondOther, secondOtherReq)
 	require.Equal(t, http.StatusTooManyRequests, secondOther.Code)
+	require.Equal(t, "3600", secondOther.Header().Get("Retry-After"))
 
 	firstNonDumpPost := httptest.NewRecorder()
 	firstNonDumpPostReq := httptest.NewRequest(http.MethodPost, "/api/request_dumps/start", nil)
@@ -99,4 +100,5 @@ func TestGlobalAPIRateLimitSkipsRequestDumpEndpoints(t *testing.T) {
 	secondNonDumpPostReq.RemoteAddr = "203.0.113.30:1234"
 	router.ServeHTTP(secondNonDumpPost, secondNonDumpPostReq)
 	require.Equal(t, http.StatusTooManyRequests, secondNonDumpPost.Code)
+	require.Equal(t, "3600", secondNonDumpPost.Header().Get("Retry-After"))
 }
